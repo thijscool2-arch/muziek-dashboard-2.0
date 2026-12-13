@@ -1,286 +1,256 @@
-from pathlib import Path
 import json
 
+import numpy as np
 import pandas as pd
-import plotly.express as px
 import streamlit as st
-from muziek_api import haal_genres_op, lees_cache, vul_genres_aan
-from audio_api import KENMERKEN, audio_voor_grafiek, haal_audio_op, vul_audio_aan
 
-from grafieken import (
-    METINGEN, audio_data, dekking, plot_audio, plot_genre,
-    plot_taak, plot_verdeling, samenvatting, selectie, voorbereiden,
+from ticket_data import (
+    DAYS, DAY_PARTS, FLIGHT, HORIZONS, LABELS, PRICE, SEASONS, WEEKDAYS,
 )
+from ticket_data import horizons as booking_windows
+from ticket_models import (
+    DATA_PATH, FOREST, LOGISTIC, REFERENCE, REPORT_PATH, data_hash, fit_models, forecast,
+)
+from ticket_ui import ACTUAL, chart, dataset, euro, labels, number, show_table
 
-st.set_page_config(page_title="Muziek en studeren", layout="wide")
-st.title("Muziek en studeren")
-st.write("**Onderzoeksvraag:** welke muziek verkiezen studenten tijdens het studeren, "
-         "en welke samenhang zien we met energie, stemming en studiemoeilijkheid?")
 
-# Alle uploadbestanden staan naast app.py, zoals in de GitHub-repository.
-map_dashboard = Path(__file__).resolve().parent
-map_data = map_dashboard
+st.set_page_config(page_title="Europese ticketprijzen", page_icon=":material/flight_takeoff:", layout="wide")
+COMPARISON = "Vergelijking"
+
+
+@st.cache_data(max_entries=2)
+def validation_report(data_revision, report_revision):
+    if report_revision is None:
+        return None
+    report = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+    return report if report["csv_sha256"] == data_hash(DATA_PATH) else None
+
+
+@st.cache_resource(max_entries=2, show_spinner="De S-curve en Random Forest trainen…")
+def dashboard_models(revision, additional, parameters, _data):
+    return fit_models(_data, additional, parameters)
+
+
+def scenario_filter(data, column, order=None):
+    present = set(data[column].unique())
+    values = sorted(present) if order is None else [value for value in order if value in present]
+    key = f"scenario_{column}"
+    if st.session_state.get(key) not in [None, *values]:
+        st.session_state[key] = None
+    choice = st.selectbox(
+        LABELS[column], [None, *values], key=key,
+        format_func=lambda value: "Alle" if value is None else (
+            f"{value:g} min" if column == "duration_min" else str(value)
+        ),
+    )
+    return data if choice is None else data.loc[data[column].eq(choice)]
+
+
+def select_flight_profile(data):
+    with st.sidebar:
+        st.subheader("Vluchtprofiel", anchor=False)
+        origins = sorted(data["origin"].unique())
+        origin = st.selectbox(
+            "Vertrekluchthaven", origins, key="origin", index=origins.index("AMS") if "AMS" in origins else 0,
+        )
+        outbound = data.loc[data["origin"].eq(origin)]
+        destinations = sorted(outbound["destination"].unique())
+        if st.session_state.get("destination") not in destinations:
+            st.session_state["destination"] = "MAD" if origin == "AMS" and "MAD" in destinations else destinations[0]
+        destination = st.selectbox("Bestemmingsluchthaven", destinations, key="destination")
+        subset = outbound.loc[outbound["destination"].eq(destination)]
+        subset = scenario_filter(subset, "aircraft_category")
+        subset = scenario_filter(subset, "season", SEASONS)
+        subset = scenario_filter(subset, "weekday", WEEKDAYS)
+        subset = scenario_filter(subset, "day_part", DAY_PARTS)
+        subset = scenario_filter(subset, "duration_min")
+        subset = scenario_filter(subset, "airline")
+    return subset
+
+
+def booking_control(first, last):
+    with st.container(border=True, gap="xxsmall"):
+        st.subheader("Boekingsmoment", anchor=False)
+        if first == last:
+            st.caption(f"Voor dit vluchtprofiel zijn alleen metingen beschikbaar op {first} dagen vóór vertrek.")
+            return first
+        bounds = (first, last)
+        if st.session_state.get("booking_bounds") != bounds or "booking_day" not in st.session_state:
+            previous = st.session_state.get("booking_day", st.session_state.get("preferred_booking_day", 14))
+            st.session_state["booking_day"] = min(max(previous, first), last)
+            st.session_state["booking_bounds"] = bounds
+        day = st.slider("Dagen vóór vertrek", first, last, key="booking_day")
+        st.session_state["preferred_booking_day"] = day
+        return day
+
+
+def show_forecast(values, subset, route, day, view):
+    point = values.loc[values[DAYS].eq(day)].iloc[0]
+    models_to_show = [LOGISTIC, FOREST] if view == COMPARISON else [view]
+    st.subheader(f"Ticketprijs op {day} dagen vóór vertrek", anchor=False)
+    cards = st.columns(len(models_to_show) + 1)
+    for card, model in zip(cards, models_to_show):
+        card.metric(model, euro(point[model]), border=True, height="stretch")
+    count = int(point["Metingen"])
+    cards[-1].metric(
+        "Gemeten prijs op deze dag", euro(point[ACTUAL]),
+        f"{number(count)} prijsmetingen", delta_color="off", delta_arrow="off", border=True, height="stretch",
+    )
+    with st.container(border=True):
+        st.subheader("Prijsontwikkeling vóór vertrek", anchor=False)
+        chart(labels(values), LABELS[DAYS], [*models_to_show, ACTUAL], "Ticketprijs (€)",
+              f"Verwachte en gemeten ticketprijzen voor {route} met een markering op {day} dagen vóór vertrek.",
+              key="price_curve", selected_day=day)
+        st.caption("De verticale lijn markeert het gekozen boekingsmoment. De stippen tonen gemeten gemiddelden per dag.")
+    with st.expander("Prijzen per dag en export"):
+        visible = [DAYS, *models_to_show, ACTUAL, "Metingen"]
+        display = labels(values[visible]).round(2)
+        st.caption(f"Gemiddelde over alle {number(len(subset))} prijsmetingen in de selectie · {euro(subset[PRICE].mean())}")
+        show_table(display, "Voorspelde en gemeten ticketprijzen per boekingsdag.", [*models_to_show, ACTUAL])
+        st.download_button("Download scenario als CSV", display.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
+                           file_name="ticketprijs_scenario.csv", mime="text/csv", icon=":material/download:",
+                           on_click="ignore")
+
+
+def show_model_details(models, view, additional):
+    if view == LOGISTIC:
+        with st.expander("Formule en parameters van de S-curve"):
+            curve = models.logistic.curve
+            st.latex(r"P(d)=P_{\min}+\frac{P_{\max}-P_{\min}}{1+e^{-6(d_0-d)/T}}")
+            st.markdown(
+                f"Het geschatte buigpunt $d_0$ ligt op **{curve.midpoint:.1f} dagen vóór vertrek**. "
+                f"$T$ is **{curve.transition:.1f} dagen**, ongeveer de tijd tussen 5% en 95% van de "
+                r"geschatte prijsstijging. Het vluchtprofiel bepaalt de prijsgrenzen $P_{\min}$ en $P_{\max}$."
+            )
+    elif view == FOREST:
+        with st.expander("Instellingen van de Random Forest"):
+            show_forest_parameters(models, additional)
+    else:
+        with st.expander("Belangrijkste modelparameters"):
+            curve = models.logistic.curve
+            st.markdown(f"**S-curve** · buigpunt {curve.midpoint:.1f} dagen vóór vertrek · overgang {curve.transition:.1f} dagen")
+            show_forest_parameters(models, additional)
+
+
+def show_forest_parameters(models, additional):
+    forest = models.forest.named_steps["randomforestregressor"]
+    st.markdown(
+        f"**Random Forest** · {forest.n_estimators} bomen · maximale diepte {forest.max_depth} · "
+        f"minimaal {forest.min_samples_leaf} metingen per blad · max_features {forest.max_features:.0%}"
+    )
+    if additional:
+        st.caption("Toegevoegde invoervariabelen · " + ", ".join(LABELS[column].lower() for column in additional))
+
+
+def show_model_page(data, subset, info, report, revision, view):
+    route = subset["route"].iloc[0]
+    name = info["route_names"].get(route)
+    st.header(f"{route} · {name}" if name else route, anchor=False)
+    flight_count = subset[FLIGHT].nunique()
+    st.caption(f"{number(flight_count)} vluchten · {number(len(subset))} prijsmetingen")
+    first, last = int(subset[DAYS].min()), int(subset[DAYS].max())
+    day = booking_control(first, last)
+    if flight_count < 10:
+        st.warning("Dit profiel bevat minder dan tien vluchten. De gemeten prijzen zijn gevoelig voor uitschieters.")
+    if report is None and view != LOGISTIC:
+        st.info("Random Forest gebruikt de standaardinstellingen voor deze versie van de CSV.")
+    additional = tuple(report["additional"]) if report else ("airline", "route_profile")
+    parameters = report["parameters"] if report else {}
+    models = dashboard_models(revision, additional, parameters, data)
+    values = forecast(models, subset, np.arange(first, last + 1))
+    show_forecast(values, subset, route, day, view)
+    show_model_details(models, view, additional)
+    if view == COMPARISON:
+        show_evaluation(report, day)
+
+
+def show_evaluation(report, day):
+    st.header("Prestaties op ongeziene vluchten", anchor=False)
+    if report is None:
+        st.info("Voor deze versie van de CSV is nog geen validatierapport beschikbaar.")
+        st.code(r".\.venv\Scripts\python.exe ticket_models.py", language="powershell")
+        return
+    results = pd.DataFrame(report["results"])
+    scope = st.segmented_control("Toetsset", list(results["Toets"].unique()),
+                                  default=results["Toets"].iloc[0], required=True, key="evaluation_scope")
+    scores = results.loc[results["Toets"].eq(scope)].drop(columns="Toets")
+    for card, (_, row) in zip(st.columns(len(scores)), scores.iterrows()):
+        card.metric(row["Model"], euro(row["RMSE (€)"]), border=True, help="RMSE op deze toetsset.")
+    st.caption("MAE is de gemiddelde absolute afwijking. RMSE straft grote afwijkingen zwaarder. Positieve bias betekent gemiddeld te hoge voorspellingen.")
+    score_columns = ["MAE (€)", "RMSE (€)", "Bias (€)"]
+    show_table(scores, "Foutmaten en toetsomvang per voorspelmodel.", score_columns)
+    if scope == "Recente economyprijzen":
+        st.caption("Deze extra toets combineert een andere meetperiode en andere prijsbronnen. De dataset laat hun afzonderlijke invloed niet zien.")
+
+    horizons = pd.DataFrame(report["horizons"])
+    horizon_scores = horizons.loc[horizons["Toets"].eq(scope)].drop(columns="Toets")
+    booking_window = booking_windows(pd.Series([day])).iloc[0]
+    selected_scores = horizon_scores.loc[horizon_scores["Boekingsvenster"].eq(booking_window)]
+    comparison = horizon_scores.pivot(index="Boekingsvenster", columns="Model", values="RMSE (€)")
+    comparison = comparison.reindex([group for group in HORIZONS if group in comparison.index]).reset_index()
+    with st.container(border=True):
+        st.subheader("Voorspelfout per boekingsvenster", anchor=False)
+        st.caption(f"Het gekozen boekingsmoment valt in **{booking_window}**. De foutmaten komen uit de volledige toetsset voor dat venster.")
+        if selected_scores.empty:
+            st.info("De toetsset bevat geen metingen voor dit boekingsvenster.")
+        else:
+            show_table(selected_scores, "Voorspelfouten voor het boekingsvenster van de gekozen dag.", score_columns)
+        chart(comparison.round(2), "Boekingsvenster", [LOGISTIC, FOREST, REFERENCE], "RMSE (€)",
+              "Voorspelfouten van beide modellen en het routegemiddelde per boekingsvenster.",
+              key="horizon_error", kind="bar")
+        with st.expander("Foutmaten voor alle boekingsvensters"):
+            show_table(horizon_scores, "Voorspelfouten en aantallen per model en boekingsvenster.", score_columns)
+
+    st.subheader("Toegevoegde variabelen", anchor=False)
+    st.caption(f"Gekozen op de chronologische validatieset · {report['feature_label']}. "
+               "Alle varianten gebruiken dezelfde afgestemde instellingen en dezelfde validatieset.")
+    show_table(pd.DataFrame(report["features"]).drop(columns="kolommen"),
+               "Effect van maatschappij en routeprofiel op de Random Forest-validatiefout.", score_columns)
+
+    with st.expander("Trainingsopzet, vijfvoudige cross-validatie en Grid Search"):
+        st.markdown(
+            f"Het archief is op vertrekdatum verdeeld in ongeveer 70% training, 15% validatie en 15% eindtest "
+            f"op vluchtniveau. De validatieperiode begint op **{report['validation_start']}** en de eindtest "
+            f"op **{report['test_start']}**. Voor elke toets tellen alleen prijzen mee die vanaf de start "
+            "van die periode zijn waargenomen. Daardoor kunnen de aantallen na filtering afwijken van de verhouding. "
+            "Het referentiemodel voorspelt het gemiddelde van de trainingsprijzen voor de route."
+        )
+        show_table(pd.DataFrame(report["splits"]), "Omvang van trainings-, validatie- en toetssets.")
+        st.markdown(
+            "Binnen de eerste trainingsperiode doorloopt elke hyperparametercombinatie vijf vouwen. "
+            "Metingen voor dezelfde vlucht blijven in één vouw. De grid is gerangschikt op gemiddelde RMSE. "
+            "De Random Forest-score per vouw gebruikt de beste gridcombinatie met beide extra variabelen."
+        )
+        grid = pd.DataFrame(report["grid"])
+        show_table(grid, "Geteste hyperparameters met spreiding en RMSE per vouw.",
+                   [column for column in grid if column.startswith(("RMSE", "Vouw"))])
+        cv = pd.DataFrame(report["cv"]).pivot(index="Vouw", columns="Model", values="RMSE (€)").reset_index()
+        show_table(cv, "Vijfvoudige validatie-RMSE per model en vouw.", [LOGISTIC, FOREST, REFERENCE])
+        st.caption("Na selectie zijn beide modellen opnieuw getraind op de archiefvluchten vóór de eindtest. "
+                   "De scenariovoorspellingen gebruiken daarna alle bruikbare dagmetingen.")
+
+
+st.title("Europese ticketprijzen", anchor=False)
+st.caption("Verwachte prijs van een enkele economyreis voor het gekozen boekingsmoment.")
+
 try:
-    df = pd.read_csv(map_data / "dashboard_data.csv")
-    herkomst = pd.read_csv(map_data / "grafiekdata.csv")
-    controle = ["track_id", "track_genre", "Studietaak", *METINGEN,
-                "energy", "valence", "tempo", "danceability"]
-    pd.testing.assert_frame_equal(df[controle], herkomst[controle], check_dtype=False)
-    origineel = df.copy()
-    originele_data = voorbereiden(origineel, herkomst)
-    cache = st.session_state.get("itunes_cache", lees_cache(map_data / "itunes_cache.json"))
-    df = vul_genres_aan(df, cache)
-    audio_cache = st.session_state.get("reccobeats_cache", lees_cache(map_data / "reccobeats_cache.json"))
-    df = vul_audio_aan(df, audio_cache)
-    data = voorbereiden(df, herkomst)
-    voorkeuren = pd.read_csv(map_data / "studenten_voorkeuren.csv")
-    spotify = pd.read_csv(map_data / "spotify_genres.csv")
-    broninfo = json.loads((map_data / "broninfo.json").read_text(encoding="utf-8"))
-except FileNotFoundError as fout:
-    st.error(f"Bestand ontbreekt: {Path(fout.filename).name}. Upload dit naast app.py.")
-    st.stop()
-except (ValueError, KeyError, AssertionError):
-    st.error("De databestanden passen niet bij elkaar. Upload alle CSV-bestanden uit dezelfde lokale dashboardmap.")
+    data_stat = DATA_PATH.stat()
+    revision = (data_stat.st_mtime_ns, data_stat.st_size)
+    data, info = dataset(revision)
+    report_revision = REPORT_PATH.stat().st_mtime_ns if REPORT_PATH.is_file() else None
+    report = validation_report(revision, report_revision)
+except (OSError, ValueError) as error:
+    st.error(f"Het dashboard kon de gegevens niet laden. {error}")
     st.stop()
 
-# Alleen voor de analyses: ieder oorspronkelijk antwoord eenmaal. df blijft intact.
-antwoorden = data.drop_duplicates("_bronrij").copy()
-originele_antwoorden = originele_data.drop_duplicates("_bronrij")
-st.caption(f"We beginnen met voorkeuren van {broninfo['studenten']} studenten. "
-           f"Daarna bekijken we {len(antwoorden)} antwoorden uit een aparte meting "
-           "en muziekkenmerken uit Spotify. Dit zijn verschillende datasets en geen bewezen oorzakelijke effecten.")
-tab1, tab2, tab3 = st.tabs(["1. Muziekvoorkeuren", "2. Muziek en ervaringen", "3. Data en bronnen"])
-
-with tab1:
-    st.subheader("Veranderen voorkeuren tijdens het studeren?")
-    st.write("Dezelfde studenten beoordeelden genres voor dagelijks luisteren en voor studeren. "
-             "Zo kunnen we de twee situaties direct vergelijken zonder een Spotify-match nodig te hebben.")
-    vergelijking = voorkeuren.pivot(index="Genre", columns="Context", values="Gemiddelde")
-    vergelijking["Verschil"] = vergelijking["Tijdens studeren"] - vergelijking["Dagelijks"]
-    vergelijking["Aantal"] = voorkeuren.groupby("Genre")["Aantal"].min()
-    vergelijking = vergelijking.sort_values("Verschil")
-    grootste = vergelijking["Verschil"].abs().idxmax()
-    verschil = vergelijking.loc[grootste, "Verschil"]
-    toon_verschil = st.checkbox("Toon het verschil in plaats van de twee gemiddelden", value=True)
-    if toon_verschil:
-        fig = px.bar(vergelijking.reset_index(), x="Verschil", y="Genre", orientation="h",
-                     text=vergelijking["Verschil"].map(lambda x: f"{x:+.2f}"),
-                     hover_data=["Aantal"],
-                     labels={"Verschil": "Studievoorkeur minus dagelijkse voorkeur"})
-        fig.add_vline(x=0, line_color="gray", line_dash="dash")
-        fig.update_traces(textposition="outside", cliponaxis=False)
-        fig.add_annotation(x=verschil, y=grootste, text="Grootste verschil",
-                           showarrow=True, ax=100, ay=-30)
-    else:
-        fig = px.bar(voorkeuren, x="Gemiddelde", y="Genre", color="Context",
-                     pattern_shape="Context", orientation="h", barmode="group",
-                     category_orders={"Genre": vergelijking.index.tolist()},
-                     hover_data=["Aantal"], labels={"Gemiddelde": "Gemiddelde voorkeursscore"},
-                     color_discrete_map={"Dagelijks": "#0072B2", "Tijdens studeren": "#D55E00"},
-                     pattern_shape_map={"Dagelijks": "", "Tijdens studeren": "/"})
-        fig.update_layout(legend=dict(orientation="h", y=1.07))
-    fig.update_layout(height=850, margin=dict(l=10, r=80, t=60, b=40))
-    st.plotly_chart(fig, use_container_width=True, key="voorkeuren")
-    st.caption(f"{broninfo['studenten']} studenten, {broninfo['student_genres']} genres; "
-               "beweeg over een balk voor het aantal geldige antwoorden. "
-               "De twee situaties zijn geen twee onafhankelijke groepen.")
-    st.write(f"**Wat zien we?** {grootste} heeft het grootste verschil: {verschil:+.2f} punten "
-             "(studeren min dagelijks). Dit beschrijft voorkeur, niet een effect op concentratie.")
-
-    st.subheader("Welke muziekkenmerken hebben Spotify-genres?")
-    st.write("Deze bron geeft context bij de muziek zelf. De genre-indeling verschilt van de vragenlijst; "
-             "we koppelen deze genre-gemiddelden niet automatisch aan studenten.")
-    kenmerk = st.selectbox("Vergelijk muziekkenmerk", ["energy", "valence", "tempo", "danceability"])
-    st.caption("energy = intensiteit van het geluid; valence = positieve klank; "
-               "tempo = beats per minuut; danceability = dansbaarheid. "
-               "Spotify-energy is dus niet de ervaren energie van een student.")
-    aantal = st.slider("Aantal genres met het hoogste gemiddelde", 5, int(broninfo["spotify_genres"]), 15)
-    sub = spotify[spotify["Kenmerk"] == kenmerk].nlargest(aantal, "Gemiddelde").sort_values("Gemiddelde")
-    fig = px.bar(sub, x="Gemiddelde", y="Genre", orientation="h", hover_data=["Aantal"],
-                 labels={"Gemiddelde": f"Gemiddelde {kenmerk}", "Aantal": "Geldige Spotify-rijen"})
-    fig.update_layout(height=max(450, 25 * aantal + 100))
-    st.plotly_chart(fig, use_container_width=True, key="spotify")
-    st.caption(f"{broninfo['spotify_gebruikt']:,} bruikbare Spotify-rijen; dubbele bronrijen blijven behouden. "
-               "Dit is een ranglijst van de gekozen hoogste gemiddelden, geen volledig overzicht.")
-
-with tab2:
-    st.subheader("Hangen muziek en ervaringen samen?")
-    st.write("Deze kleinere dataset bevat begin- en eindmetingen. Ontbreekt een van beide, "
-             "dan berekenen we geen verschil. Een positieve verschilscore betekent een hogere latere meting.")
-    meting = st.selectbox("Kies uitkomst", METINGEN)
-    beschikbare_contexten = antwoorden.loc[antwoorden[meting].notna(), "Aan het studeren"].dropna().unique()
-    contexten = {"Alle antwoorden": None, **{
-        ("Tijdens studeren" if waarde == "Yes" else "Niet tijdens studeren"): waarde
-        for waarde in ("Yes", "No") if waarde in beschikbare_contexten
-    }}
-    context = st.selectbox("Studiecontext bij deze uitkomst", list(contexten))
-    gekozen = data if contexten[context] is None else data[data["Aan het studeren"] == contexten[context]]
-    st.caption("De uitkomst en studiecontext werken door in alle grafieken in dit tabblad. "
-               "De beschikbare contexten hangen af van de gekozen uitkomst.")
-    gebruik_api = st.checkbox("Gebruik ook aangevulde genres uit iTunes", value=True)
-    genre_data = gekozen.copy()
-    if gebruik_api:
-        genre_data["track_genre"] = gekozen["track_genre"] + " [" + gekozen["Genrebron"] + "]"
-    else:
-        genre_data["track_genre"] = origineel.loc[gekozen.index, "track_genre"]
-    st.caption("iTunes vult alleen ontbrekende genres aan. De bron staat bij het genre: "
-               "Spotify en iTunes gebruiken verschillende indelingen, dus hun genrenamen worden niet samengevoegd.")
-    minimum = st.slider("Minimumaantal geldige antwoorden per genre", 1, 20, 1)
-    toon_tabel = st.checkbox("Toon de tabel bij de genrevergelijking", value=True)
-    sub = selectie(genre_data, "track_genre", meting, minimum)
-    st.caption(dekking(gekozen, sub))
-    st.plotly_chart(plot_genre(genre_data, meting, minimum), use_container_width=True, key="genre")
-    if toon_tabel:
-        st.dataframe(samenvatting(genre_data, "track_genre", meting, minimum), hide_index=True)
-    st.write("Elk punt telt één oorspronkelijk antwoord per genre. "
-             "Een deelnemer kan meerdere antwoorden geven en een nummer kan bij meerdere genres horen. "
-             "Verschillen tussen genres met weinig antwoorden zijn daarom onzeker.")
-
-    st.subheader("Andere verklaring: de studiecontext")
-    st.write("Misschien hangt een verschil ook samen met wel of niet studeren. "
-             "Hier vergelijken we beide contexten voor de gekozen uitkomst, vóór het contextfilter.")
-    context_tabel = (antwoorden.groupby("Aan het studeren")[meting]
-                     .agg(Antwoorden="count", Gemiddelde="mean").query("Antwoorden > 0")
-                     .rename(index={"Yes": "Tijdens studeren", "No": "Niet tijdens studeren"}))
-    st.dataframe(context_tabel.round(2))
-    if len(context_tabel) == 2:
-        contextverschil = (context_tabel.loc["Tijdens studeren", "Gemiddelde"]
-                           - context_tabel.loc["Niet tijdens studeren", "Gemiddelde"])
-        st.write(f"Het gemiddelde tijdens studeren ligt {contextverschil:+.2f} punten ten opzichte van niet studeren. "
-                 "De groepen zijn niet willekeurig samengesteld: dit is een mogelijke andere verklaring, "
-                 "geen bewijs dat studeren of muziek het verschil veroorzaakt.")
-    else:
-        st.info("Voor deze uitkomst heeft slechts één context geldige antwoorden; een vergelijking is niet mogelijk.")
-
-    st.subheader("Vergelijk ook de studietaken")
-    st.caption(dekking(gekozen, selectie(gekozen, "Studietaak", meting)))
-    st.write("De taak kan ook verschil maken. De balken tonen gemiddelden, de boxplot toont de spreiding. "
-             "Het genre-minimumfilter geldt hier niet.")
-    st.plotly_chart(plot_taak(gekozen, meting), use_container_width=True, key="taak_gemiddelde")
-    st.plotly_chart(plot_taak(gekozen, meting, box=True), use_container_width=True, key="taak_spreiding")
-
-    st.subheader("Audiokenmerken en de gekozen uitkomst")
-    audiobron = st.selectbox("Bron van de audiokenmerken", ["ReccoBeats API", "Oorspronkelijke Spotify-dataset"])
-    audio_selectie = audio_voor_grafiek(gekozen, audio_cache) if audiobron == "ReccoBeats API" else originele_data.loc[gekozen.index]
-    st.caption(dekking(audio_selectie, audio_data(audio_selectie, meting)))
-    st.plotly_chart(plot_audio(audio_selectie, meting), use_container_width=True, key="audio")
-    st.caption(f"Bron: {audiobron}. We berekenen de trendlijnen per gekozen bron. "
-               "Gelijke namen zoals energy betekenen niet dat beide bronnen exact dezelfde meetmethode gebruiken.")
-    st.caption("De trendlijn is verkennend. Elk punt is één antwoord; bij meerdere gekoppelde tracks "
-               "middelen we hun kenmerken. Weinig antwoorden en herhaalde deelnemers beperken de conclusie.")
-    st.subheader("Verdeling van alle beschikbare antwoorden in deze selectie")
-    st.caption(dekking(gekozen, selectie(gekozen, None, meting)))
-    st.plotly_chart(plot_verdeling(gekozen, meting), use_container_width=True, key="verdeling")
-
-with tab3:
-    st.subheader("Ontbrekende genres aangevuld via een openbare API")
-    extra = int((antwoorden["Genrebron"] == "iTunes").sum())
-    ontbrekend = int(originele_antwoorden["track_genre"].isna().sum())
-    st.write(f"Bij {extra} extra oorspronkelijke antwoorden is een genre gevonden. "
-             f"Ontbrekende genres: {ontbrekend} vóór aanvullen, {ontbrekend - extra} erna. "
-             "Titel én artiest moeten overeenkomen; bij twijfel blijft de waarde leeg.")
-    st.write("De genres staan direct in **track_genre**; **Genrebron** vermeldt de bron. "
-             "Alleen lege waarden zijn ingevuld; alle rijen blijven behouden. iTunes levert geen Spotify-energy, "
-             "valence of danceability; daarvoor bekijken we hieronder ReccoBeats. "
-             "Ontbrekende antwoorden van studenten kunnen we met geen van beide invullen.")
-    st.caption("Bron: Apple iTunes Search API (Nederlandse catalogus). Geen account of token nodig. "
-               "Alleen songtitels en artiestnamen gaan naar Apple. De opgeslagen resultaten laden direct; "
-               "opnieuw ophalen duurt ongeveer 8 minuten vanwege de verzoeklimiet.")
-    if not cache:
-        st.info("Nog geen opgeslagen API-resultaten. Upload itunes_cache.json naast app.py "
-                "of haal de genres hieronder op.")
-    if st.button("Haal genres opnieuw op via iTunes"):
-        balk = st.progress(0, text="Genres ophalen…")
-
-        def voortgang(i, totaal, resultaten):
-            balk.progress(i / totaal, text=f"{i} van {totaal} nummers opgezocht")
-
-        bijgewerkt = haal_genres_op(origineel, cache, voortgang=voortgang, ververs=True)
-        st.session_state["itunes_cache"] = bijgewerkt
-        st.rerun()
-    fouten = sum(str(r.get("status", "")).startswith("API") for r in cache.values())
-    if fouten:
-        st.info(f"Bij {fouten} zoekopdrachten was de API niet bereikbaar. "
-                "Beschikbare gegevens blijven bruikbaar; je kunt later opnieuw ophalen.")
-    controle_api = pd.DataFrame(cache.values())
-    if not controle_api.empty:
-        with st.expander("Bekijk de API-resultaten en bronlinks"):
-            st.dataframe(controle_api, hide_index=True)
-    st.download_button("Download opgeslagen API-resultaten",
-                       json.dumps(cache, ensure_ascii=False, indent=2).encode("utf-8"),
-                       "itunes_cache.json", "application/json")
-    st.subheader("Audiokenmerken aangevuld via ReccoBeats")
-    audio_controle = pd.DataFrame({
-        "Ontbrekend vóór": originele_antwoorden[KENMERKEN].isna().sum(),
-        "Ontbrekend na": antwoorden[KENMERKEN].isna().sum()
-    })
-    st.dataframe(audio_controle)
-    st.caption("Aantal oorspronkelijke antwoorden, niet het aantal mergerijen. "
-               "ReccoBeats is gekoppeld op exact Spotify-track-ID. Geen account of token nodig.")
-    st.write("Energy, valence, tempo en danceability behouden bekende waarden; ReccoBeats vult alleen lege plekken. "
-             "De bron staat in 'Aanvulling audiobron'. Dit zijn gegevens uit een andere muziekbron; "
-             "daarom kies je in de audiografiek één bron tegelijk. Popularity en studentenmetingen blijven ongewijzigd.")
-    if not audio_cache:
-        st.info("Upload reccobeats_cache.json naast app.py of haal de audiokenmerken hieronder op.")
-    if st.button("Haal audiokenmerken opnieuw op via ReccoBeats"):
-        balk_audio = st.progress(0, text="Audiokenmerken ophalen…")
-
-        def audio_voortgang(i, totaal, resultaten):
-            balk_audio.progress(i / totaal, text=f"{i} van {totaal} track-ID's opgezocht")
-
-        st.session_state["reccobeats_cache"] = haal_audio_op(origineel, audio_cache, audio_voortgang, ververs=True)
-        st.rerun()
-    audio_fouten = sum(r.get("status", "").startswith("API") for r in audio_cache.values())
-    if audio_fouten:
-        st.info(f"Bij {audio_fouten} track-ID's was de API niet bereikbaar. Je kunt later opnieuw ophalen.")
-    with st.expander("Bekijk de ReccoBeats-resultaten en bronlinks"):
-        st.dataframe(pd.DataFrame.from_dict(audio_cache, orient="index").rename_axis("Spotify-track-ID"))
-    st.download_button("Download opgeslagen audiokenmerken",
-                       json.dumps(audio_cache, ensure_ascii=False, indent=2).encode("utf-8"),
-                       "reccobeats_cache.json", "application/json")
-    st.download_button("Download eindtabel met aangevulde gegevens", df.to_csv(index=False).encode("utf-8-sig"),
-                       "dashboard_aangevuld.csv", "text/csv")
-    st.subheader("Wat is gecontroleerd en opgeschoond?")
-    gematcht = originele_antwoorden["track_id"].notna().sum()
-    st.write(f"**Koppeling:** eerst Spotify-ID, daarna titel + artiest voor nog niet gekoppelde antwoorden. "
-             f"{len(antwoorden)} oorspronkelijke antwoorden leverden {len(df)} mergerijen op; "
-             f"{gematcht} antwoorden hadden voor de API-aanvulling een Spotify-datasetmatch. Meerdere matches verklaren de extra rijen.")
-    st.write(f"**Spotify:** {broninfo['spotify_bronrijen']:,} bronrijen → "
-             f"{broninfo['spotify_gebruikt']:,} bruikbare rijen. Eén rij zonder bruikbare speelduur "
-             "is uitgesloten. Nulwaarden bij tempo zijn bewust behouden; ze zijn niet automatisch fout.")
-    st.write("**Ontbrekende waarden:** genres en vier audiokenmerken direct aangevuld in de bestaande kolommen, met bronvermelding. "
-             "Studentenmetingen zijn niet geschat of uit de eindtabel verwijderd. "
-             "Elke grafiek gebruikt alleen de velden die hij nodig heeft en vermeldt het aantal bruikbare antwoorden.")
-    st.write("**Dubbele rijen:** behouden in df. In grafiektabellen telt een oorspronkelijk antwoord eenmaal, "
-             "of eenmaal per genre. Zo krijgen extra matches geen extra gewicht. "
-             "De losse Spotify-ranglijst beschrijft juist alle bronrijen.")
-    st.write("**Keuze van variabelen:** muziekvoorkeur, genre, audiokenmerken en de drie uitkomsten dragen het verhaal. "
-             "Studiecontext en studietaak helpen andere verklaringen te bekijken. Overige persoonsgegevens "
-             "en vrije tekst zijn niet nodig voor deze vergelijkingen.")
-
-    st.write("Ontbrekende waarden en geobserveerde bereiken in de volledige eindtabel:")
-    numeriek = df.select_dtypes(include="number")
-    kwaliteit = pd.DataFrame({
-        "Ontbrekend": df.isna().sum(), "Ontbrekend (%)": (df.isna().mean() * 100).round(1),
-        "Minimum": numeriek.min(), "Maximum": numeriek.max()
-    })
-    st.dataframe(kwaliteit)
-    st.caption(f"Eindtabel: {len(df)} rijen, {len(df.columns)} kolommen; "
-               f"{df.duplicated().sum()} volledig identieke extra rijen zijn behouden. "
-               "De tabel telt mergerijen, niet unieke deelnemers.")
-    buiten_bereik = ((df[["energy", "valence", "danceability"]] < 0)
-                    | (df[["energy", "valence", "danceability"]] > 1)).sum().sum()
-    st.write(f"Bereikcheck: {buiten_bereik} waarden buiten 0–1 bij energy, valence en danceability; "
-             f"{int((df['tempo'] < 0).sum())} negatieve tempo's. Ontbrekende waarden tellen hierboven apart mee.")
-    with st.expander("Bekijk de volledige eindtabel"):
-        st.dataframe(df, hide_index=True)
-    with st.expander("Bronnen en werkwijze"):
-        st.markdown((map_dashboard / "BRONNEN.md").read_text(encoding="utf-8"))
-
-st.divider()
-st.subheader("Conclusie")
-lager = int((vergelijking["Verschil"] < 0).sum())
-st.write(f"Bij {lager} van de {len(vergelijking)} genres is de gemiddelde voorkeur tijdens studeren lager "
-         f"dan bij dagelijks luisteren. Het grootste verschil zien we bij {grootste} ({verschil:+.2f} punten). "
-         "De gekoppelde ervaringen leveren veel minder geldige antwoorden op. Ze laten patronen zien, "
-         "maar onderbouwen geen uitspraak dat een bepaald genre energie, stemming of studieprestaties verbetert.")
+subset = select_flight_profile(data)
+st.html("""<style>
+    .st-key-model_navigation [role="tablist"] { justify-content: safe center; }
+</style>""")
+views = [LOGISTIC, FOREST, COMPARISON]
+with st.container(key="model_navigation"):
+    tabs = st.tabs(views, key="model_tab", on_change="rerun")
+    for view, tab in zip(views, tabs):
+        if tab.open:
+            with tab:
+                show_model_page(data, subset, info, report, revision, view)

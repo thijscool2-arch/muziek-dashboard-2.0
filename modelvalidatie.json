@@ -1,0 +1,619 @@
+{
+  "parameters": {
+    "max_depth": 16,
+    "max_features": 0.65,
+    "min_samples_leaf": 10
+  },
+  "additional": [
+    "airline"
+  ],
+  "feature_label": "+ maatschappij",
+  "validation_start": "14-03-2026",
+  "test_start": "20-04-2026",
+  "splits": [
+    {
+      "Deelset": "Training en vijfvoudige CV",
+      "Dagmetingen": 104078,
+      "Vluchten": 5824
+    },
+    {
+      "Deelset": "Chronologische validatie",
+      "Dagmetingen": 5169,
+      "Vluchten": 1179
+    },
+    {
+      "Deelset": "Model opnieuw getraind vóór eindtest",
+      "Dagmetingen": 115800,
+      "Vluchten": 7026
+    },
+    {
+      "Deelset": "Eindtest archief",
+      "Dagmetingen": 2969,
+      "Vluchten": 431
+    },
+    {
+      "Deelset": "Externe test op recentere bronnen",
+      "Dagmetingen": 18593,
+      "Vluchten": 4394
+    }
+  ],
+  "results": [
+    {
+      "Toets": "Latere archiefvluchten",
+      "Model": "S-curve",
+      "Metingen": 2969,
+      "Vluchten": 431,
+      "MAE (€)": 62.9397502128766,
+      "RMSE (€)": 88.71451997022865,
+      "Bias (€)": 1.6917498389700207
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Model": "Random Forest",
+      "Metingen": 2969,
+      "Vluchten": 431,
+      "MAE (€)": 63.622710217633085,
+      "RMSE (€)": 88.78282750721134,
+      "Bias (€)": -1.6657118057373381
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Model": "Routegemiddelde",
+      "Metingen": 2969,
+      "Vluchten": 431,
+      "MAE (€)": 74.12628102528267,
+      "RMSE (€)": 107.54121747191644,
+      "Bias (€)": -23.37172498863631
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Model": "S-curve",
+      "Metingen": 18593,
+      "Vluchten": 4394,
+      "MAE (€)": 73.97589604743408,
+      "RMSE (€)": 123.24407604509366,
+      "Bias (€)": -27.772314699562422
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Model": "Random Forest",
+      "Metingen": 18593,
+      "Vluchten": 4394,
+      "MAE (€)": 83.71934075309193,
+      "RMSE (€)": 124.20176032436572,
+      "Bias (€)": 0.274428734572612
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Model": "Routegemiddelde",
+      "Metingen": 18593,
+      "Vluchten": 4394,
+      "MAE (€)": 95.86841983883168,
+      "RMSE (€)": 132.62790600850633,
+      "Bias (€)": 4.639503681879391
+    }
+  ],
+  "horizons": [
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "0–7 dagen",
+      "Model": "S-curve",
+      "Metingen": 790,
+      "Vluchten": 272,
+      "MAE (€)": 84.21096063101749,
+      "RMSE (€)": 111.57055277121067,
+      "Bias (€)": 5.042152861899303
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "8–14 dagen",
+      "Model": "S-curve",
+      "Metingen": 500,
+      "Vluchten": 291,
+      "MAE (€)": 69.76687474909944,
+      "RMSE (€)": 92.1890446014793,
+      "Bias (€)": 13.371128966721312
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "15–30 dagen",
+      "Model": "S-curve",
+      "Metingen": 962,
+      "Vluchten": 431,
+      "MAE (€)": 52.90633150874488,
+      "RMSE (€)": 73.77516775557054,
+      "Bias (€)": 2.2987446376896665
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "31–60 dagen",
+      "Model": "S-curve",
+      "Metingen": 659,
+      "Vluchten": 349,
+      "MAE (€)": 49.43963948587836,
+      "RMSE (€)": 76.83033298757498,
+      "Bias (€)": -10.650072373327621
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "61+ dagen",
+      "Model": "S-curve",
+      "Metingen": 58,
+      "Vluchten": 36,
+      "MAE (€)": 34.162220282253145,
+      "RMSE (€)": 52.11693904787557,
+      "Bias (€)": -14.466458961959832
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "0–7 dagen",
+      "Model": "Random Forest",
+      "Metingen": 790,
+      "Vluchten": 272,
+      "MAE (€)": 84.56349104010297,
+      "RMSE (€)": 114.10966239876335,
+      "Bias (€)": -11.191816708122435
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "8–14 dagen",
+      "Model": "Random Forest",
+      "Metingen": 500,
+      "Vluchten": 291,
+      "MAE (€)": 70.12028465138161,
+      "RMSE (€)": 92.73857188556332,
+      "Bias (€)": 1.3193084457604218
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "15–30 dagen",
+      "Model": "Random Forest",
+      "Metingen": 962,
+      "Vluchten": 431,
+      "MAE (€)": 55.1564360603909,
+      "RMSE (€)": 75.79049503589579,
+      "Bias (€)": 5.235536189443313
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "31–60 dagen",
+      "Model": "Random Forest",
+      "Metingen": 659,
+      "Vluchten": 349,
+      "MAE (€)": 48.500952392646106,
+      "RMSE (€)": 69.07913724938369,
+      "Bias (€)": -1.667952442696534
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "61+ dagen",
+      "Model": "Random Forest",
+      "Metingen": 58,
+      "Vluchten": 36,
+      "MAE (€)": 34.6190908953561,
+      "RMSE (€)": 50.06451518607643,
+      "Bias (€)": -12.086595331122314
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "0–7 dagen",
+      "Model": "Routegemiddelde",
+      "Metingen": 790,
+      "Vluchten": 272,
+      "MAE (€)": 105.29488105417529,
+      "RMSE (€)": 147.00364323962222,
+      "Bias (€)": -79.93495992376177
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "8–14 dagen",
+      "Model": "Routegemiddelde",
+      "Metingen": 500,
+      "Vluchten": 291,
+      "MAE (€)": 71.3441454101319,
+      "RMSE (€)": 105.23829735939528,
+      "Bias (€)": -33.59876944166855
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "15–30 dagen",
+      "Model": "Routegemiddelde",
+      "Metingen": 962,
+      "Vluchten": 431,
+      "MAE (€)": 60.30963654225398,
+      "RMSE (€)": 83.00425520844975,
+      "Bias (€)": 0.10054737270370132
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "31–60 dagen",
+      "Model": "Routegemiddelde",
+      "Metingen": 659,
+      "Vluchten": 349,
+      "MAE (€)": 61.32175246183356,
+      "RMSE (€)": 86.01693509963329,
+      "Bias (€)": 13.847413958622246
+    },
+    {
+      "Toets": "Latere archiefvluchten",
+      "Boekingsvenster": "61+ dagen",
+      "Model": "Routegemiddelde",
+      "Metingen": 58,
+      "Vluchten": 36,
+      "MAE (€)": 48.22404138281295,
+      "RMSE (€)": 62.080975374268554,
+      "Bias (€)": 23.02033100123884
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "0–7 dagen",
+      "Model": "S-curve",
+      "Metingen": 3148,
+      "Vluchten": 1560,
+      "MAE (€)": 87.01637447954184,
+      "RMSE (€)": 137.1236618863384,
+      "Bias (€)": -12.930517265534009
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "8–14 dagen",
+      "Model": "S-curve",
+      "Metingen": 2771,
+      "Vluchten": 1466,
+      "MAE (€)": 98.51574048633546,
+      "RMSE (€)": 152.83259807947786,
+      "Bias (€)": -48.43189925715771
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "15–30 dagen",
+      "Model": "S-curve",
+      "Metingen": 4451,
+      "Vluchten": 1071,
+      "MAE (€)": 115.78959888233253,
+      "RMSE (€)": 173.42892049277435,
+      "Bias (€)": -88.04009866059032
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "31–60 dagen",
+      "Model": "S-curve",
+      "Metingen": 5294,
+      "Vluchten": 1014,
+      "MAE (€)": 39.76759383393271,
+      "RMSE (€)": 57.61906683418233,
+      "Bias (€)": 7.641821621932027
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "61+ dagen",
+      "Model": "S-curve",
+      "Metingen": 2929,
+      "Vluchten": 871,
+      "MAE (€)": 35.03244284008428,
+      "RMSE (€)": 49.03916242336944,
+      "Bias (€)": 3.3970943858997122
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "0–7 dagen",
+      "Model": "Random Forest",
+      "Metingen": 3148,
+      "Vluchten": 1560,
+      "MAE (€)": 103.26349056423423,
+      "RMSE (€)": 141.1367468703087,
+      "Bias (€)": 32.500609890634074
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "8–14 dagen",
+      "Model": "Random Forest",
+      "Metingen": 2771,
+      "Vluchten": 1466,
+      "MAE (€)": 101.39316258108015,
+      "RMSE (€)": 150.23953433805394,
+      "Bias (€)": -28.103162864908754
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "15–30 dagen",
+      "Model": "Random Forest",
+      "Metingen": 4451,
+      "Vluchten": 1071,
+      "MAE (€)": 115.93558710150343,
+      "RMSE (€)": 168.63586208675787,
+      "Bias (€)": -64.07672876011065
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "31–60 dagen",
+      "Model": "Random Forest",
+      "Metingen": 5294,
+      "Vluchten": 1014,
+      "MAE (€)": 53.35960953639512,
+      "RMSE (€)": 66.90014101536376,
+      "Bias (€)": 33.76573148723621
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "61+ dagen",
+      "Model": "Random Forest",
+      "Metingen": 2929,
+      "Vluchten": 871,
+      "MAE (€)": 51.91010916332824,
+      "RMSE (€)": 62.089680803832394,
+      "Bias (€)": 29.741937535909408
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "0–7 dagen",
+      "Model": "Routegemiddelde",
+      "Metingen": 3148,
+      "Vluchten": 1560,
+      "MAE (€)": 94.3666500210929,
+      "RMSE (€)": 146.73653039859994,
+      "Bias (€)": -24.958621801557978
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "8–14 dagen",
+      "Model": "Routegemiddelde",
+      "Metingen": 2771,
+      "Vluchten": 1466,
+      "MAE (€)": 107.94647510716783,
+      "RMSE (€)": 155.44940245893673,
+      "Bias (€)": -40.336746183333275
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "15–30 dagen",
+      "Model": "Routegemiddelde",
+      "Metingen": 4451,
+      "Vluchten": 1071,
+      "MAE (€)": 119.21113263844666,
+      "RMSE (€)": 166.89988889903609,
+      "Bias (€)": -59.771248462034265
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "31–60 dagen",
+      "Model": "Routegemiddelde",
+      "Metingen": 5294,
+      "Vluchten": 1014,
+      "MAE (€)": 79.73767931929004,
+      "RMSE (€)": 92.9149079214652,
+      "Bias (€)": 66.11672027374345
+    },
+    {
+      "Toets": "Recente economyprijzen",
+      "Boekingsvenster": "61+ dagen",
+      "Model": "Routegemiddelde",
+      "Metingen": 2929,
+      "Vluchten": 871,
+      "MAE (€)": 79.73902614714494,
+      "RMSE (€)": 87.88567487871293,
+      "Bias (€)": 65.76478895111684
+    }
+  ],
+  "features": [
+    {
+      "Invoer Random Forest": "Oorspronkelijke invoer",
+      "kolommen": [],
+      "Metingen": 5169,
+      "Vluchten": 1179,
+      "MAE (€)": 83.52174303566375,
+      "RMSE (€)": 124.77766730061403,
+      "Bias (€)": -24.58681728471482
+    },
+    {
+      "Invoer Random Forest": "+ maatschappij",
+      "kolommen": [
+        "airline"
+      ],
+      "Metingen": 5169,
+      "Vluchten": 1179,
+      "MAE (€)": 73.76320223959287,
+      "RMSE (€)": 112.56547038603505,
+      "Bias (€)": -20.58078238929392
+    },
+    {
+      "Invoer Random Forest": "+ routeprofiel",
+      "kolommen": [
+        "route_profile"
+      ],
+      "Metingen": 5169,
+      "Vluchten": 1179,
+      "MAE (€)": 83.23915907915153,
+      "RMSE (€)": 124.5395691861922,
+      "Bias (€)": -23.73609219312898
+    },
+    {
+      "Invoer Random Forest": "+ maatschappij en routeprofiel",
+      "kolommen": [
+        "airline",
+        "route_profile"
+      ],
+      "Metingen": 5169,
+      "Vluchten": 1179,
+      "MAE (€)": 73.63292635412093,
+      "RMSE (€)": 112.74754185114932,
+      "Bias (€)": -21.194162240054986
+    }
+  ],
+  "grid": [
+    {
+      "max_depth": 16,
+      "max_features": 0.65,
+      "min_samples_leaf": 10,
+      "RMSE gemiddeld (€)": 90.14789473138505,
+      "RMSE spreiding (€)": 2.1135013745731257,
+      "Vouw 1": 87.99429880892926,
+      "Vouw 2": 89.23533928395494,
+      "Vouw 3": 88.15819702690679,
+      "Vouw 4": 92.42681568106343,
+      "Vouw 5": 92.92482285607082
+    },
+    {
+      "max_depth": 24,
+      "max_features": 0.65,
+      "min_samples_leaf": 10,
+      "RMSE gemiddeld (€)": 90.25658446851212,
+      "RMSE spreiding (€)": 2.1599603237414033,
+      "Vouw 1": 87.95230431473605,
+      "Vouw 2": 89.27118517202594,
+      "Vouw 3": 88.38986429779312,
+      "Vouw 4": 92.46903061963185,
+      "Vouw 5": 93.20053793837369
+    },
+    {
+      "max_depth": 16,
+      "max_features": 0.65,
+      "min_samples_leaf": 4,
+      "RMSE gemiddeld (€)": 91.00264373620176,
+      "RMSE spreiding (€)": 1.8311965543574793,
+      "Vouw 1": 89.63269969136665,
+      "Vouw 2": 89.85469109309453,
+      "Vouw 3": 89.12589249031184,
+      "Vouw 4": 92.75657077228728,
+      "Vouw 5": 93.64336463394851
+    },
+    {
+      "max_depth": 24,
+      "max_features": 0.65,
+      "min_samples_leaf": 4,
+      "RMSE gemiddeld (€)": 91.69587555669473,
+      "RMSE spreiding (€)": 1.6668066150579113,
+      "Vouw 1": 90.00540944807925,
+      "Vouw 2": 90.63468954831023,
+      "Vouw 3": 90.55512145081187,
+      "Vouw 4": 92.9242008863452,
+      "Vouw 5": 94.35995644992713
+    },
+    {
+      "max_depth": 16,
+      "max_features": 1.0,
+      "min_samples_leaf": 10,
+      "RMSE gemiddeld (€)": 92.27138982496697,
+      "RMSE spreiding (€)": 1.9859191389190642,
+      "Vouw 1": 91.5961480014208,
+      "Vouw 2": 91.58001395456061,
+      "Vouw 3": 89.25144191759556,
+      "Vouw 4": 94.31574686126453,
+      "Vouw 5": 94.61359838999331
+    },
+    {
+      "max_depth": 24,
+      "max_features": 1.0,
+      "min_samples_leaf": 10,
+      "RMSE gemiddeld (€)": 92.4021882114143,
+      "RMSE spreiding (€)": 1.9529180633011796,
+      "Vouw 1": 91.6588587568074,
+      "Vouw 2": 91.7305338163395,
+      "Vouw 3": 89.47265624183272,
+      "Vouw 4": 94.4224262331764,
+      "Vouw 5": 94.72646600891548
+    },
+    {
+      "max_depth": 16,
+      "max_features": 1.0,
+      "min_samples_leaf": 4,
+      "RMSE gemiddeld (€)": 94.2482912045875,
+      "RMSE spreiding (€)": 1.4983400211432034,
+      "Vouw 1": 94.59691802189498,
+      "Vouw 2": 93.70604368963124,
+      "Vouw 3": 91.63312105270602,
+      "Vouw 4": 95.53916762636115,
+      "Vouw 5": 95.7662056323442
+    },
+    {
+      "max_depth": 24,
+      "max_features": 1.0,
+      "min_samples_leaf": 4,
+      "RMSE gemiddeld (€)": 94.95506279240661,
+      "RMSE spreiding (€)": 1.3875963506053905,
+      "Vouw 1": 95.23335588800232,
+      "Vouw 2": 94.37027916815629,
+      "Vouw 3": 92.58833968664526,
+      "Vouw 4": 96.16266302090435,
+      "Vouw 5": 96.42067619832474
+    }
+  ],
+  "cv": [
+    {
+      "Vouw": 1,
+      "Model": "S-curve",
+      "RMSE (€)": 88.05809027048487
+    },
+    {
+      "Vouw": 1,
+      "Model": "Routegemiddelde",
+      "RMSE (€)": 107.52091794928324
+    },
+    {
+      "Vouw": 1,
+      "Model": "Random Forest",
+      "RMSE (€)": 87.99429880892926
+    },
+    {
+      "Vouw": 2,
+      "Model": "S-curve",
+      "RMSE (€)": 89.45792572570151
+    },
+    {
+      "Vouw": 2,
+      "Model": "Routegemiddelde",
+      "RMSE (€)": 106.93853490655047
+    },
+    {
+      "Vouw": 2,
+      "Model": "Random Forest",
+      "RMSE (€)": 89.23533928395494
+    },
+    {
+      "Vouw": 3,
+      "Model": "S-curve",
+      "RMSE (€)": 89.76463435125272
+    },
+    {
+      "Vouw": 3,
+      "Model": "Routegemiddelde",
+      "RMSE (€)": 105.94531512242162
+    },
+    {
+      "Vouw": 3,
+      "Model": "Random Forest",
+      "RMSE (€)": 88.15819702690679
+    },
+    {
+      "Vouw": 4,
+      "Model": "S-curve",
+      "RMSE (€)": 92.22215465538154
+    },
+    {
+      "Vouw": 4,
+      "Model": "Routegemiddelde",
+      "RMSE (€)": 111.48357850265864
+    },
+    {
+      "Vouw": 4,
+      "Model": "Random Forest",
+      "RMSE (€)": 92.42681568106343
+    },
+    {
+      "Vouw": 5,
+      "Model": "S-curve",
+      "RMSE (€)": 92.33288104947259
+    },
+    {
+      "Vouw": 5,
+      "Model": "Routegemiddelde",
+      "RMSE (€)": 110.64242411150681
+    },
+    {
+      "Vouw": 5,
+      "Model": "Random Forest",
+      "RMSE (€)": 92.92482285607082
+    }
+  ],
+  "csv_sha256": "6d5676d9fbb959ea637c13f19891c51b8eb7bf21861c2d43be580ef70d331cb7"
+}

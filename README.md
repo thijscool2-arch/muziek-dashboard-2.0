@@ -1,74 +1,30 @@
-# Muziekdashboard
+# Europese ticketprijzen
 
-Upload de volledige inhoud van deze map naar de hoofdmap van je GitHub-repository.
-Alle Python-, CSV-, JSON- en Markdown-bestanden staan naast elkaar. Er is geen map data nodig:
-in app.py staat map_data = map_dashboard.
+Dit dashboard vergelijkt een logistische S-curve met een Random Forest voor Europese enkele economyreizen. Kies eerst een vertrekluchthaven en vervolgens een beschikbare bestemming. De zijbalk bevat ook filters voor vliegtuigcategorie, seizoen, vertrekdag, dagdeel, vluchtduur en maatschappij. Dezelfde selectie geldt voor alle tabbladen.
 
-## Starten
+## Starten in PowerShell
 
-Lokaal vanuit deze map:
+Voer vanuit de map `cm/dashboard` het volgende uit. De eerste twee opdrachten zijn alleen nodig voor een nieuwe installatie.
 
-    python -m streamlit run app.py
+```powershell
+uv venv --python 3.12
+uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.address=127.0.0.1
+```
 
-Streamlit Cloud: repository muziek-dashboard, branch main, startbestand app.py,
-Python 3.13. requirements.txt installeert de benodigde pakketten.
+Lokaal gebruikt het dashboard de CSV in `../data`. De GitHub-versie kan de gecomprimeerde CSV in `data/Europese_ticketprijzen.csv.gz` gebruiken. Na een wijziging van de gegevens kun je de Grid Search, validatie en eindtest opnieuw uitvoeren. Dit duurt enkele minuten. Het rapport bevat een checksum, zodat het dashboard cijfers voor de juiste versie toont.
 
-## Wat staat in de app?
+```powershell
+.\.venv\Scripts\python.exe ticket_models.py
+```
 
-1. Muziekvoorkeuren: dagelijks versus studeren bij dezelfde 98 studenten.
-   De checkbox wisselt tussen beide gemiddelden en het verschil. Het grootste
-   verschil is geannoteerd; ook patronen en positie onderscheiden de groepen.
-2. Muziek en ervaringen: uitkomst en studiecontext filteren meerdere grafieken.
-   Contextkeuzes hangen af van de beschikbare antwoorden voor de uitkomst.
-   Een aparte uitsplitsing onderzoekt studiecontext als mogelijke andere verklaring.
-3. Data en bronnen: ontbrekende waarden, bereiken, dubbele rijen, opschoonkeuzes
-   en de aantallen vóór en na de koppeling. De conclusie vat de gevonden resultaten samen.
+## Interpretatie
 
-De originele dataframebestanden blijven intact. Alleen de grafiektabellen worden gefilterd.
-De trendlijnen blijven verkennend. Er zijn geen nieuwe pakketten nodig.
+- **S-curve** en **Random Forest** tonen elk de verwachte prijs voor het gekozen vluchtprofiel. Met **Dagen vóór vertrek** selecteer je het boekingsmoment voor de prijskaarten en de markering in de grafiek. Onder de grafiek kun je de dagwaarden als CSV downloaden.
+- **Vergelijking** toont beide voorspellingen en de belangrijkste modelparameters. De toetsresultaten tonen ook de fouten voor het boekingsvenster bij het geselecteerde aantal dagen. De afstemming gebruikt vijf vouwen op de trainingsset, gegroepeerd per vlucht. De selectie van extra variabelen gebruikt een aparte chronologische validatieset, gevolgd door de eindtest.
 
-## Ontbrekende genres aanvullen
+De prijzen zijn gemeten aanbiedingen. De CSV bevat geen verkoopaantallen, dus het dashboard schat geen vraag of prijselasticiteit.
 
-`muziek_api.py` zoekt titel en artiest op via de openbare iTunes Search API.
-Er is geen token nodig. `itunes_cache.json` bevat de opgehaalde resultaten;
-upload ook deze twee bestanden naast app.py. Zo start het dashboard meteen.
+## Streamlit Community Cloud
 
-In tabblad 2 kun je de aangevulde genres aan- en uitzetten. De labels vermelden
-de bron omdat Spotify en iTunes verschillende genre-indelingen hebben.
-In tabblad 3 staan aantallen vóór/na, bronlinks en de knop om opnieuw op te halen.
-Dit duurt ongeveer 8 minuten door de API-limiet. Bij een storing blijven eerdere
-resultaten beschikbaar. Vernieuwde resultaten blijven in de huidige dashboardsessie;
-download daarna itunes_cache.json en vervang die in GitHub om ze blijvend te bewaren.
-De eindtabel met de aangevulde kolommen kun je daar ook downloaden.
-
-Lokaal alle nog niet opgezochte nummers ophalen en de cache opslaan:
-
-    python muziek_api.py
-
-## Audiokenmerken aanvullen
-
-`audio_api.py` gebruikt de openbare ReccoBeats-API, eveneens zonder token.
-Upload ook dit bestand en `reccobeats_cache.json` naast app.py. De app vult
-ontbrekende energy, valence, tempo en danceability direct aan in de bestaande kolommen,
-met bronvermelding. Bestaande waarden blijven behouden. In de audiografiek
-kies je ReccoBeats of de oorspronkelijke Spotify-dataset: bronnen worden
-niet in één trendlijn gemengd. Alle oorspronkelijke grafieken blijven beschikbaar.
-
-Opnieuw ophalen kan in tabblad 3; download de vernieuwde reccobeats_cache.json
-als je die blijvend wilt bewaren. Of haal lokaal nog ontbrekende nummers op met:
-
-    python audio_api.py
-
-Er worden alleen songtitels/artiesten naar Apple en Spotify-track-ID's naar
-ReccoBeats gestuurd, geen student-ID's of scores. Ontbrekende studentmetingen
-worden niet geschat of ingevuld. Er zijn nog steeds geen extra pakketten nodig.
-Bronvermelding en de nog aan te vullen oorspronkelijke datasetlinks staan in BRONNEN.md.
-
-## Eind-df
-
-`dashboard_aangevuld.csv` bevat de complete df met de gevonden waarden direct
-in track_genre, energy, valence, tempo en danceability. Alleen lege waarden
-zijn ingevuld. Alle rijen blijven behouden. Twee bronkolommen vermelden de herkomst.
-De oorspronkelijke CSV-bestanden blijven bewaard. De app bouwt df opnieuw op
-uit die bestanden en de API-cache; na verversen download je de nieuwste eindtabel
-in tabblad 3. De CSV is een opgeslagen momentopname voor gebruik in het notebook.
+Pak het publicatiepakket uit in de hoofdmap van het GitHub-repository. Kies op [Streamlit Community Cloud](https://share.streamlit.io/) **Create app**, selecteer dat repository en de branch met het pakket en stel **Main file path** in op `app.py`. Kies Python **3.12** onder **Advanced settings**. Na de eerste start staat de app op een `streamlit.app`-adres. Via **Share** bepaal je wie het adres kan openen.
